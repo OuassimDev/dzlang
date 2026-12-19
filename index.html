@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DZLang Studio</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.css">
+<style>
+  :root { --bg:#f4f6f3; --card:#fff; --text:#17211b; --muted:#66736b; --line:#dde3de;
+          --green:#0b7a48; --red:#c8323c; --blue:#2563b8; --orange:#b45f06; --purple:#7a3fb0; }
+  body.dark { --bg:#101512; --card:#171e1a; --text:#e6eee9; --muted:#8fa096; --line:#29342e;
+          --green:#43c884; --red:#ff737b; --blue:#72aaff; --orange:#f0a44f; --purple:#c394f0; }
+  * { box-sizing: border-box; }
+  body { margin:0; height:100vh; display:flex; flex-direction:column; background:var(--bg);
+         color:var(--text); font:14px/1.5 system-ui, "Segoe UI", sans-serif; }
+  header { display:flex; align-items:center; gap:10px; padding:10px 16px; flex-wrap:wrap;
+           background:var(--card); border-bottom:3px solid var(--green); }
+  h1 { font-size:18px; margin:0 auto 0 0; }
+  h1 span { color:var(--red); }
+  button, select { font:inherit; color:var(--text); background:var(--card); cursor:pointer;
+           border:1px solid var(--line); border-radius:8px; padding:6px 12px; }
+  #run { background:var(--green); border-color:var(--green); color:var(--card); font-weight:600; }
+  main { flex:1; display:grid; grid-template-columns:1.1fr 1fr; gap:12px; padding:12px; min-height:0; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px;
+            display:flex; flex-direction:column; min-height:0; overflow:hidden; }
+  .CodeMirror { flex:1; height:100%; background:var(--card); color:var(--text);
+                font:15px/1.7 "Cascadia Code", Consolas, monospace; }
+  .CodeMirror-gutters { background:var(--card); border-color:var(--line); }
+  .CodeMirror-cursor { border-color:var(--text); }
+  .cm-s-default .cm-keyword { color:var(--red); font-weight:600; }
+  .cm-s-default .cm-def { color:var(--blue); }
+  .cm-s-default .cm-atom { color:var(--purple); }
+  .cm-s-default .cm-number { color:var(--orange); }
+  .cm-s-default .cm-string { color:var(--green); }
+  .cm-s-default .cm-comment { color:var(--muted); font-style:italic; }
+  .bad-line { background:rgba(200,50,60,.14); }
+  .CodeMirror-hints { z-index:10; background:var(--card); border-color:var(--line); }
+  .CodeMirror-hint { color:var(--text); padding:2px 10px; }
+  li.CodeMirror-hint-active { background:var(--green); color:var(--card); }
+  .hint { color:var(--muted); font-size:12px; padding:6px 12px; border-top:1px solid var(--line); }
+  nav { display:flex; border-bottom:1px solid var(--line); }
+  nav button { flex:1; border:0; border-radius:0; border-bottom:3px solid transparent; color:var(--muted); }
+  nav button.on { color:var(--text); border-bottom-color:var(--green); font-weight:600; }
+  #status { padding:10px 14px; font-weight:600; color:var(--muted); }
+  #status.ok { color:var(--green); } #status.no { color:var(--red); }
+  #view { flex:1; overflow:auto; padding:0 14px 14px; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:5px 8px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-size:12px; }
+  td.mono, pre { font-family:Consolas, monospace; }
+  .error { border:1px solid var(--line); border-left:4px solid var(--red); border-radius:8px;
+           padding:8px 12px; margin-bottom:8px; cursor:pointer; }
+  .error b { color:var(--red); }
+  .phases { display:flex; gap:8px; flex-wrap:wrap; margin:4px 0 4px; }
+  .phase { border:1px solid var(--line); border-radius:8px; padding:3px 10px; font-size:13px; }
+  .phase.ok { color:var(--green); } .phase.no { color:var(--red); } .phase.skip { color:var(--muted); }
+  h3 { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; margin:14px 0 6px; }
+  .output { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:10px 12px;
+            margin:0; white-space:pre-wrap; min-height:44px; }
+  @media (max-width:800px) { body { height:auto; } main { grid-template-columns:1fr; }
+    section { height:70vh; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>DZ<span>Lang</span> Studio</h1>
+  <select id="examples" aria-label="Examples">
+    <option value="hello">Example: age</option>
+    <option value="loop">Example: loop</option>
+    <option value="lexical">Lexical errors</option>
+    <option value="syntax">Syntax errors</option>
+    <option value="semantic">Semantic errors</option>
+  </select>
+  <button id="theme">Light / Dark</button>
+  <button id="analyze">Analyze</button>
+  <button id="run">Run</button>
+</header>
+<main>
+  <section>
+    <textarea id="code"></textarea>
+    <div class="hint">Ctrl + Space: suggestions &nbsp;·&nbsp; Ctrl + Enter: run</div>
+  </section>
+  <section>
+    <nav>
+      <button data-tab="result" class="on">Result</button>
+      <button data-tab="tokens">Tokens</button>
+      <button data-tab="tree">Syntax tree</button>
+      <button data-tab="symbols">Variables</button>
+    </nav>
+    <div id="status">Press Analyze to check your program, or Run to execute it.</div>
+    <div id="view"></div>
+  </section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/mode/simple.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.js"></script>
+<script>
+const examples = {
+  hello: `# chhal f 3mrek?
+ra9m age
+goul "chhal f 3mrek? "
+sa9si age
+
+ida age >= 18 dir
+    goul "kbir"
+wla
+    goul "sghir"
+khlas
+`,
+  loop: `ra9m i = 1
+ra9m somme = 0
+
+madam i <= 5 dir
+    somme = somme + i
+    i = i + 1
+khlas
+
+goul somme
+`,
+  lexical: `ra9m a = 5 @
+ra9m b = 12x
+klam s = "salam
+`,
+  syntax: `ra9m = 5
+
+ida s7i7
+    goul (1 + 2
+khlas
+`,
+  semantic: `ra9m x = "salam"
+y = 3
+kasr z
+goul z + 1
+goul 10 / 0
+`
+};
+
+CodeMirror.defineSimpleMode("dzlang", {
+  start: [
+    { regex: /#.*/, token: "comment" },
+    { regex: /"[^"]*"?/, token: "string" },
+    { regex: /(?:ida|wla|madam|dir|khlas|goul|sa9si|w|wela|machi)\b/, token: "keyword" },
+    { regex: /(?:ra9m|kasr|klam|mantiq)\b/, token: "def" },
+    { regex: /(?:s7i7|ghalet)\b/, token: "atom" },
+    { regex: /[A-Za-z_]\w*/, token: null },
+    { regex: /\d+(\.\d+)?/, token: "number" }
+  ]
+});
+const words = ["ra9m", "kasr", "klam", "mantiq", "goul", "sa9si", "wla", "dir", "khlas",
+               "s7i7", "ghalet", "w", "wela", "machi"].map(w => [w, w]);
+words.push(["ida", "ida  dir\n    \nkhlas"], ["madam", "madam  dir\n    \nkhlas"]);
+
+function suggest(cm) {
+  const cursor = cm.getCursor();
+  const before = cm.getLine(cursor.line).slice(0, cursor.ch);
+  const typed = /[A-Za-z_]\w*$/.exec(before)?.[0] ?? "";
+  const names = [...cm.getValue().matchAll(/\b(?:ra9m|kasr|klam|mantiq)\s+([A-Za-z_]\w*)/g)]
+    .map(m => [m[1], m[1]]);
+  const list = [...words, ...new Map(names)]
+    .filter(([word]) => word.startsWith(typed))
+    .map(([word, text]) => ({ displayText: word, text, hint: (ed, data, item) => {
+      ed.replaceRange(item.text, data.from, data.to);
+      if (item.text.includes("\n"))
+        ed.setCursor(data.from.line, data.from.ch + word.length + 1);
+    } }));
+  return { list, from: CodeMirror.Pos(cursor.line, cursor.ch - typed.length), to: cursor };
+}
+
+const editor = CodeMirror.fromTextArea(document.getElementById("code"), {
+  mode: "dzlang", lineNumbers: true, indentUnit: 4,
+  extraKeys: {
+    "Ctrl-Space": cm => cm.showHint({ hint: suggest, completeSingle: false }),
+    "Ctrl-Enter": () => run(),
+    "Tab": cm => cm.somethingSelected() ? cm.indentSelection("add") : cm.replaceSelection("    ")
+  }
+});
+editor.on("inputRead", cm => {
+  const cursor = cm.getCursor();
+  const typed = /[A-Za-z_]\w*$/.exec(cm.getLine(cursor.line).slice(0, cursor.ch))?.[0] ?? "";
+  if (typed.length >= 2 && !words.some(([w]) => w === typed))
+    cm.showHint({ hint: suggest, completeSingle: false });
+});
+
+let result = null, tab = "result", marked = [];
+const view = document.getElementById("view");
+const status = document.getElementById("status");
+function element(tag, text, className) {
+  const el = document.createElement(tag);
+  if (text !== undefined) el.textContent = text;
+  if (className) el.className = className;
+  return el;
+}
+
+function table(headers, rows) {
+  const t = element("table");
+  const head = t.insertRow();
+  headers.forEach(h => head.append(element("th", h)));
+  rows.forEach(row => {
+    const tr = t.insertRow();
+    row.forEach(cell => tr.append(element("td", cell, "mono")));
+  });
+  return t;
+}
+
+function drawTree(node, depth = 0) {
+  const extra = node.op ?? node.name ?? node.value;
+  let line = "  ".repeat(depth) + node.kind;
+  if (node.kind === "Declaration") line += ` ${node.type} ${node.name}`;
+  else if (typeof extra === "string") line += ` ${extra}`;
+  const children = [node.condition, node.left, node.right, node.operand,
+    typeof node.value === "object" ? node.value : null,
+    ...(node.body ?? []), ...(node.then ?? [])].filter(Boolean);
+  let text = line + "\n" + children.map(c => drawTree(c, depth + 1)).join("");
+  if (node.otherwise?.length)
+    text += "  ".repeat(depth) + "Else\n" + node.otherwise.map(c => drawTree(c, depth + 1)).join("");
+  return text;
+}
+
+function render() {
+  view.replaceChildren();
+  if (!result) return;
+  if (tab === "result") {
+    const phases = element("div", undefined, "phases");
+    [["Lexical", true], ["Syntax", true], ["Semantic", result.semantic_checked], ["Runtime", result.ran]]
+      .forEach(([name, done]) => {
+        const count = result.errors.filter(e => e.phase === name).length;
+        const state = !done ? "skip" : count ? "no" : "ok";
+        const text = !done ? (name === "Runtime" ? "not run" : "not checked") : count ? `${count} error(s)` : "OK";
+        phases.append(element("div", `${name}: ${text}`, "phase " + state));
+      });
+    view.append(phases);
+    if (result.ran) {
+      view.append(element("h3", "Output"));
+      view.append(element("pre", result.output.join("\n") || "(no output)", "output"));
+      if (result.need_input)
+        view.append(element("p", `The program stopped, it was waiting for a value for '${result.need_input.name}'.`));
+    }
+    if (result.errors.length) {
+      view.append(element("h3", "Errors"));
+      result.errors.forEach(e => {
+        const box = element("div", undefined, "error");
+        box.append(element("b", `${e.phase} error`),
+                   element("span", ` · line ${e.line}, column ${e.column}`),
+                   element("div", e.message));
+        box.onclick = () => { editor.focus(); editor.setCursor(e.line - 1, e.column - 1); };
+        view.append(box);
+      });
+    } else if (!result.ran) {
+      view.append(element("p", "No errors. Press Run to execute the program."));
+    }
+  } else if (tab === "tokens") {
+    view.append(table(["Type", "Value", "Line", "Column"],
+      result.tokens.map(t => [t.type, t.value, t.line, t.column])));
+  } else if (tab === "tree") {
+    view.append(element("pre", drawTree(result.tree)));
+  } else if (!result.semantic_checked) {
+    view.append(element("p", "Fix the lexical and syntax errors first."));
+  } else {
+    view.append(table(["Name", "Type", "Declared on line"],
+      result.symbols.map(s => [s.name, s.type, s.line])));
+  }
+}
+
+function setStatus(text, className) {
+  status.textContent = text;
+  status.className = className;
+}
+
+async function send(path, body) {
+  const response = await fetch(path, { method: "POST",
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error);
+  return data;
+}
+
+function showResult(data) {
+  result = data;
+  marked.forEach(line => editor.removeLineClass(line, "background", "bad-line"));
+  marked = result.errors.map(e => editor.addLineClass(e.line - 1, "background", "bad-line"));
+  const count = result.errors.length;
+  if (count) setStatus(`${count} error(s) found`, "no");
+  else if (result.need_input) setStatus("Stopped: no value was entered", "no");
+  else if (result.ran) setStatus("Mli7! The program finished.", "ok");
+  else setStatus("Mli7! Your program is correct.", "ok");
+  render();
+}
+
+function failed(error) {
+  result = null;
+  render();
+  setStatus("Could not reach the compiler: " + error.message, "no");
+}
+
+function openTab(name) {
+  document.querySelector("nav .on").classList.remove("on");
+  document.querySelector(`nav [data-tab=${name}]`).classList.add("on");
+  tab = name;
+  render();
+}
+
+async function analyze() {
+  try {
+    showResult(await send("/analyze", { code: editor.getValue() }));
+  } catch (error) {
+    failed(error);
+  }
+}
+
+async function run() {
+  const inputs = [];
+  try {
+    while (true) {
+      const data = await send("/run", { code: editor.getValue(), inputs });
+      if (data.need_input) {
+        const value = prompt(`Enter a value for ${data.need_input.name} (${data.need_input.type}):`);
+        if (value !== null) {
+          inputs.push(value);
+          continue;
+        }
+      }
+      showResult(data);
+      openTab("result");
+      return;
+    }
+  } catch (error) {
+    failed(error);
+  }
+}
+
+document.querySelectorAll("nav button").forEach(button => button.onclick = () => openTab(button.dataset.tab));
+document.getElementById("analyze").onclick = analyze;
+document.getElementById("run").onclick = run;
+document.getElementById("theme").onclick = () => document.body.classList.toggle("dark");
+document.getElementById("examples").onchange = e => {
+  editor.setValue(examples[e.target.value]);
+  analyze();
+};
+editor.setValue(examples.hello);
+</script>
+</body>
+</html>
